@@ -1,129 +1,90 @@
-![강화학습](https://github.com/user-attachments/assets/be09f9b2-345e-46be-9057-657383ffb9ac)# Physical AI RL IN  Minecraft
+# Physical AI RL in Minecraft — G1이 쓰러지지 않게
 
+마인크래프트 안에 **Unitree G1 휴머노이드**를 물리로 세우고, 밀어도 **쓰러지지 않게 균형을 잡는** NeoForge 모드입니다.
 
-흠
-마인크래프트를 통해 피지컬 AI 강화학습을 쉽게 접하고 즐길 수 있는 프로젝트입니다.
+| 서 있을 때 | 뒤로 150N 밀고 2초 뒤 |
+|---|---|
+| ![서 있는 G1 두 대](docs/images/standing.png) | ![왼쪽 policy는 서 있고 오른쪽 stance는 넘어짐](docs/images/after_push.png) |
 
-## Overview
+왼쪽은 Unitree 사전학습 정책(`policy`), 오른쪽은 고전 제어(`stance`)입니다. 위 사진은 `./gradlew :mod:runSelfTest`가 실제 게임에서 찍은 것입니다.
 
-This project allows you to easily explore and enjoy Physical AI Reinforcement Learning through Minecraft. Experience how AI agents learn to interact with a physical environment in an accessible and fun way.
+## 어떻게 동작하나
 
-## What?
+```
+마인크래프트 틱(20Hz) ─┬─ 로봇 주변 블록 → 충돌 상자 (ODE)
+                       └─ 물리 25스텝 (2ms × 25 = 0.05초)
+                            ├─ 균형 제어기: 50Hz로 목표 관절각 → 500Hz PD 토크
+                            └─ ODE 강체 13개 + 다리 관절 12개 + 발바닥 접촉
+그리기(매 프레임) ─ Unitree G1 메쉬를 몸마다 링크 위치로 옮겨 그림
+```
 
+- **물리**: [ode4j](https://github.com/tzaeschke/ode4j)(ODE의 Java 포트). Unitree가 배포한 MuJoCo 모델(`g1_12dof.xml`)을 그대로 읽어 질량·관성·관절 한계·모터 토크 한계·발바닥 접촉점을 맞췄습니다.
+- **균형 제어 4가지** (`/g1 mode`로 바꿈)
 
-Other companies train their robots using reinforcement learning with ultra-high-performance GPUs.
-I realized that approach isn't possible with just a laptop's 3060 GPU.
+| 모드 | 내용 |
+|---|---|
+| `policy` (기본) | Unitree [unitree_rl_gym](https://github.com/unitreerobotics/unitree_rl_gym)이 공개한 G1 사전학습 정책(LSTM)을 Java로 옮긴 것. 제자리걸음을 하며 균형을 잡고, 밀리면 발을 내디뎌 버팁니다. |
+| `stance` | 고전 제어. 기본 자세를 단단히 붙잡고 골반 기울기에 따라 발목 각도를 고칩니다 (발목 전략). 학습 없음. |
+| `hold` | 자세만 붙잡기 (비교용, 균형 제어 없음) |
+| `off` | 힘 빼기 |
 
+## 얼마나 버티나 (0.1초 동안 몸통을 밀었을 때)
 
-Simulators like Isaac Sim require direct training of robot joints, which is computationally heavy.
-However, VRM models already contain motion data from human-created bone structures,
-and this includes much more sophisticated 3-axis rotations than robot joint movements (URDF).
+`./gradlew :core:pushBench`로 재현할 수 있습니다. 평평한 바닥, 3초 서 있다가 밀고 5초 지켜봄.
 
+| 모드 | 앞으로 | 뒤로 | 옆으로 |
+|---|---|---|---|
+| `policy` | 300N까지 버팀 (400N 넘어짐) | 400N까지 버팀 | 200N까지 버팀 (300N 넘어짐) |
+| `stance` | 50N까지 버팀 | 100N까지 버팀 | 100N까지 버팀 |
+| `hold`, `off` | 밀지 않아도 넘어짐 | | |
 
+`policy`는 같은 정책을 MuJoCo에서 돌린 결과(Unitree 원래 시뮬레이터)와 앞·뒤·옆 모두 같은 지점에서 넘어졌습니다. 즉 ODE로 옮겨도 정책이 그대로 통했습니다.
 
-I'm building a lightweight conversion system that directly translates this data into single-axis motor movements.
-This way, robots can quickly replicate human motions without complex training,
-and it uses almost no GPU power.
+## 실행
 
+필요한 것: Java 21 이상의 **JDK**. 마인크래프트 26.3에 필요한 JDK 25는 Gradle이 자동으로 받습니다.
 
+```bash
+./gradlew :core:test            # 물리·정책 테스트 (마인크래프트 없이)
+./gradlew :core:pushBench       # 위 밀기 표 출력
+./gradlew :mod:runClient        # 개발용 마인크래프트 실행
+./gradlew :mod:runSelfTest      # 평지 월드를 만들어 G1을 세우고 밀어 본 뒤 스크린샷을 남기고 끔
+./gradlew :mod:build            # 배포용 jar: mod/build/libs/g1balance-0.2.0.jar
+```
 
-If I can fully leverage VRM's vast motion dataset,
-I believe I can significantly improve real robot movement quality without reinforcement learning.
+마인크래프트 **26.3 + NeoForge 26.3** 용 클라이언트 모드입니다 (싱글플레이에서 씀). 만든 jar를 `mods` 폴더에 넣으면 됩니다. 26.3의 OpenGL·Vulkan 백엔드 둘 다에서 그려지며, 위 사진은 Vulkan으로 찍혔습니다.
 
-## Overview
+## 게임 안 명령
 
-제시해주신 휴머노이드 팔(7자유도) 및 일반적인 가상 환경 수치를 적용할 경우, 이론적인 연산 및 샘플 효율성 개선 효과는 다음과 같습니다.
+| 명령 | 하는 일 |
+|---|---|
+| `/g1 spawn [policy\|stance\|hold\|off]` | 바라보는 바닥에 G1을 세움 (최대 8대) |
+| `/g1 push <N> [forward\|back\|left\|right]` | 모든 G1을 바라보는 방향 기준으로 N뉴턴, 0.1초 밂 |
+| **G 키** | 가장 가까운 G1을 바라보는 방향으로 150N 밂 |
+| `/g1 mode <모드>` | 균형 제어 바꾸기 |
+| `/g1 walk <앞 m/s> [<왼쪽 m/s> <회전 rad/s>]` | `policy` 모드에서 걷게 함 |
+| `/g1 stop` | 걷기 멈춤 (제자리 균형) |
+| `/g1 status` | 높이·위치·서 있는지 |
+| `/g1 clear` | 모두 없앰 |
 
-| 개선 요소 (Factor) | 전통적 방식 (Legacy) | VRM 시스템 (Ours) | 개선 배율 (Speedup) |
-| :---: | :---: | :---: | :---: |
-| **제어 연산**<br>(IK vs FK) | $\Theta(k n^3)$ | $\Theta(n)$ | **$250 \sim 500 \times$** |
-| **충돌 감지**<br>(Mesh vs Voxel) | $\Theta(N^2 V F)$ | $\Theta(1)$ | **$10^7 \sim 10^8 \times$** |
-| **총 학습 비용**<br>(Two-Phase) | $\Theta(E T k n^3)$ | $\Theta(E T n)$ | **$70 \sim 80 \times$** |
-| **샘플 효율**<br>(VRM Prior) | $O(|\mathcal{S}|)$ | $O(|\mathcal{M}|)$ | **$\Omega(|\mathcal{S}|/|\mathcal{M}|)$** |
+## 폴더
 
----
+| 경로 | 내용 |
+|---|---|
+| `core/` | 마인크래프트와 무관한 물리·균형 제어 (ODE, MJCF 로더, LSTM 정책, 제어기, 테스트, 밀기 벤치) |
+| `mod/` | NeoForge 모드: 틱마다 물리 진행, 블록을 충돌 상자로, 메쉬 그리기, 명령·키 |
+| `tools/` | 정책 가중치 뽑기(`extract_torchscript_weights.py`, torch 없이), 묶기(`pack_policy.py`), 메쉬 줄이기(`decimate_stl.py`) |
 
-## 1. 연산 복잡도 개선 (Computational Speedup)
+## 한계
 
-전통적인 RL 루프에서 가장 큰 병목은 **역기구학(IK)**과 **메시 기반 충돌 감지**입니다. 저희 시스템은 이 둘을 근본적으로 더 저렴한 연산으로 대체합니다.
+- 다리 12관절만 움직입니다. 팔과 허리는 Unitree 12자유도 모델처럼 몸통에 고정돼 있습니다.
+- 시뮬레이션 전용입니다. 실제 G1 로봇에는 연결하지 않습니다.
+- 물리는 플레이어 컴퓨터(클라이언트)에서 돌아서, 멀티플레이에서는 다른 사람에게 보이지 않습니다.
+- 로봇은 주변 블록과만 부딪히고 몹·플레이어와는 부딪히지 않습니다.
+- 계단이나 경사에서는 따로 시험하지 않았습니다. 정책은 평지에서 학습된 것입니다.
 
-### 1-1. IK $\to$ FK 대체: $O(n^3)$ 연산을 $O(n)$으로
+## 예전 버전
 
-로봇의 목표 위치(Task-space)에서 관절 각도(Joint-space)를 찾는 **역기구학(IK)**은 로봇의 자유도 $n$에 대해 야코비안 역행렬 계산 등 높은 비용을 요구합니다.
+URDF·VMD 모션 기반의 예전 모드(KAIMyEntity, NeoForge 1.21)는 `main` 브랜치 기록에 남아 있습니다.
 
-* **IK 기반 (전통):** 한 스텝당 $\Theta(k n^3)$ (여기서 $k$는 반복 횟수)
-* **FK 기반 (Ours):** 관절 각도를 아는 상태에서 위치를 구하는 **정기구학(FK)**은 단순 행렬 곱으로 $\Theta(n)$
-
-**수치적 예시 (7자유도 로봇):**
-$n=7$ 관절, $k=5 \sim 10$회 반복 시 속도비($S_{\text{step}}$)는 다음과 같습니다.
-
-$$
-S_{\text{step}} = \frac{\text{cost}_{\text{IK}}}{\text{cost}_{\text{FK}}} = \Theta(k n^2) \approx 250 \sim 500 \times
-$$
-
-> **결론:** IK를 FK로 대체함으로써, 한 스텝당 필요한 산술 연산량이 **최소 250배 이상** 감소합니다.
-
-### 1-2. Mesh $\to$ Voxel 충돌 감지: $O(N^2VF)$를 $O(1)$로
-
-정교한 **메시 기반 충돌 감지**는 물체 수($N$)와 폴리곤 수($V, F$)에 따라 기하급수적으로 느려집니다.
-
-* **메시 기반 (전통):** 모든 물체 쌍 검사 $\rightarrow \Theta(N^2 V F)$
-* **Voxel 기반 (Ours):** 로봇이 점유하는 고정된 공간(Constant $C$)만 해시 조회 $\rightarrow \Theta(1)$
-
-**수치적 예시 (일반적인 씬):**
-$N=20, V \approx 5,000$일 때:
-
-$$
-R(N,V,F) = \frac{\Theta(N^2 V F)}{\Theta(1)} \approx 10^8 \quad (\text{1억 배})
-$$
-
-> **결론:** 복잡한 씬에서도 충돌 감지 연산은 **상수 시간(Constant Time)**에 처리됩니다.
-
----
-
-## 2. 총 학습 비용 효율화 (Amortized Cost)
-
-저희는 **2단계 학습(Two-Phase Training)** 전략을 사용합니다.
-1. **Offline:** 데모 수집 시에만 IK 사용 ($K$ 에피소드)
-2. **Online:** RL 학습 시에는 FK만 사용 ($E$ 에피소드)
-
-$$
-C_{\text{two}} = \underbrace{\Theta(K T k n^3)}_{\text{Offline (Demo)}} + \underbrace{\Theta(E T n)}_{\text{Online (RL)}}
-$$
-
-일반적으로 RL 학습량($E$)은 데모 양($K$)보다 훨씬 많습니다 ($E \gg K$).
-손익분기점은 $E \approx 1.004 K$ 수준으로 매우 낮으며, 대규모 학습 시 효율은 극대화됩니다.
-
-$$
-\frac{C_{\text{trad}}}{C_{\text{two}}} \xrightarrow{E \to \infty} \Theta(k n^2) \approx 70 \sim 80 \times \text{ (Total Speedup)}
-$$
-
-> **결론:** 전체 학습 파이프라인에서 **약 70~80배**의 연산 비용 절감 효과를 얻습니다.
-
----
-
-## 3. 샘플 효율성 개선 (Sample Efficiency via VRM Prior)
-
-강화학습의 난이도는 탐색해야 할 상태 공간의 크기에 비례합니다. **VRM Prior**는 이 공간을 획기적으로 줄여줍니다.
-
-* **전통적인 RL ($\mathcal{S}$):** 물리적으로 불가능하거나, 자가 충돌이 일어나거나, 부자연스러운 모든 상태를 탐색합니다.
-* **VRM 기반 RL ($\mathcal{M}$):** 인간의 움직임 데이터로 형성된 **매니폴드(Manifold)** 근처만 탐색합니다.
-
-샘플 복잡도($N$)의 개선 비율은 전체 공간 대비 매니폴드의 비율에 비례합니다.
-
-$$
-\text{Sample Efficiency Gain} = \frac{N_{\text{base}}}{N_{\text{prior}}} = \Omega \left( \frac{|\mathcal{S}|}{|\mathcal{M}|} \right)
-$$
-
-> **결론:** 로봇이 불필요한 실패를 겪는 시행착오(Trial-and-Error) 과정을 생략하여, **수백 배에서 수만 배** 더 적은 에피소드로도 학습이 가능합니다.
-
----
-
-## Summary
-
-이 프로젝트는 **수학적 최적화(FK, Voxel)**와 **데이터 기반 최적화(VRM Prior)**를 결합하여 하드웨어 장벽을 낮췄습니다.
-
-$$
-\text{Total Optimization} = \underbrace{\Theta(k n^2)}_{\text{Algorithm}} \times \underbrace{\Theta(N^2 V F)}_{\text{Physics Engine}} \times \underbrace{\Omega(|\mathcal{S}|/|\mathcal{M}|)}_{\text{Data Prior}}
-$$
-
+외부 자료와 라이선스는 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)를 보세요.

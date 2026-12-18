@@ -1,0 +1,27 @@
+modLoader = "javafml"
+loaderVersion = "${loader_version_range}"
+license = "${mod_license}"
+
+[[mods]]
+modId = "${mod_id}"
+version = "${mod_version}"
+displayName = "${mod_name}"
+authors = "whydumb"
+description = '''
+마인크래프트 안에 Unitree G1 휴머노이드를 물리(ODE)로 세우고 쓰러지지 않게 균형을 잡는다.
+균형 제어: Unitree unitree_rl_gym 사전학습 정책(BSD-3-Clause) 또는 발목 전략 고전 제어.
+'''
+
+[[dependencies.${mod_id}]]
+modId = "neoforge"
+type = "required"
+versionRange = "${neo_version_range}"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.${mod_id}]]
+modId = "minecraft"
+type = "required"
+versionRange = "${minecraft_version_range}"
+ordering = "NONE"
+side = "CLIENT"
