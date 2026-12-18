@@ -1,0 +1,62 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev'
+}
+
+group = project.mod_group_id
+version = project.mod_version
+base.archivesName = project.mod_id
+
+// 마인크래프트 26.x는 Java 25가 필요하다. core는 Java 21로 두어 다른 곳에서도 쓸 수 있게 한다.
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
+neoForge {
+    version = project.neo_version
+
+    runs {
+        client {
+            client()
+        }
+        // 자동 시험: 평지 월드에서 G1을 세우고 밀어 본 뒤 스크린샷을 남기고 끈다. ./gradlew :mod:runSelfTest
+        selfTest {
+            client()
+            systemProperty 'g1balance.selftest', 'true'
+            gameDirectory = project.file('run-selftest')
+        }
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet(sourceSets.main)
+            // core 모듈도 같은 모드로 묶어야 개발 실행에서 클래스를 찾는다.
+            sourceSet(project(':core').sourceSets.main)
+        }
+    }
+}
+
+dependencies {
+    implementation project(':core')
+    // 배포 jar 안에 ode4j를 넣는다 (Jar-in-Jar).
+    jarJar("org.ode4j:core:[${project.ode4j_version},0.6)") { exclude group: 'junit' }
+}
+
+// core 모듈의 클래스와 리소스(G1 모델, 정책 가중치)를 모드 jar에 같이 넣는다.
+tasks.named('jar', Jar) {
+    from(project(':core').sourceSets.main.output)
+}
+
+tasks.named('processResources', ProcessResources) {
+    def props = [
+        minecraft_version_range: project.minecraft_version_range,
+        neo_version_range: project.neo_version_range,
+        loader_version_range: project.loader_version_range,
+        mod_id: project.mod_id,
+        mod_name: project.mod_name,
+        mod_license: project.mod_license,
+        mod_version: project.mod_version,
+    ]
+    inputs.properties props
+    filesMatching('META-INF/neoforge.mods.toml') {
+        expand props
+    }
+}

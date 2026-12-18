@@ -1,13 +1,17 @@
 pluginManagement {
     repositories {
-        maven { url "https://maven.fabricmc.net/" }
-        maven { url "https://maven.architectury.dev/" }
-        maven { url "https://maven.minecraftforge.net/" }
         gradlePluginPortal()
+        maven { url = 'https://maven.neoforged.net/releases' }
     }
 }
 
-include("common")
-include("fabric")
-include("forge")
-include("neoforge")
+plugins {
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+    id 'net.neoforged.moddev' version '2.0.151' apply false
+}
+
+rootProject.name = 'g1-balance'
+
+// core: 마인크래프트와 무관한 G1 물리·균형 제어 (단독으로 테스트 가능)
+// mod:  NeoForge 모드 (core를 마인크래프트 안에서 돌리고 그림)
+include 'core', 'mod'
