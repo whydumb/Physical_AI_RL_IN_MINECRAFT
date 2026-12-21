@@ -1,127 +1,107 @@
-# Physical AI RL in Minecraft — G1이 쓰러지지 않게
+# G1 balance experiments
 
-마인크래프트 안에 **Unitree G1 휴머노이드**를 물리로 세우고, 밀어도 **쓰러지지 않게 균형을 잡는** NeoForge 모드입니다.
+[Back to the mod](../../README.md) · [Commands](#commands) · [Run the tests](#run-the-tests) · [Original Korean README](README.ko.md)
 
-| 서 있을 때 | 뒤로 150N 밀고 2초 뒤 |
-|---|---|
-| ![서 있는 G1 두 대](../images/standing.png) | ![왼쪽 policy는 서 있고 오른쪽 stance는 넘어짐](../images/after_push.png) |
+How much force can a simulated Unitree G1 withstand? The answer depends on which foot is on the ground when the push arrives.
 
-왼쪽은 Unitree 사전학습 정책(`policy`), 오른쪽은 고전 제어(`stance`)입니다. 위 사진은 `./gradlew :mod:runSelfTest`가 실제 게임에서 찍은 것입니다.
+## Same push, different controllers
 
-## 이 프로젝트가 한 것과 하지 않은 것
+Both robots receive a **150 N backward push for 0.10 s**. The walking policy takes a step. The ankle controller keeps both feet in place and tips over.
 
-- **한 것**: Unitree의 MuJoCo 모델을 ODE로 옮기고, 공개된 사전학습 정책의 추론을 Java로 옮기고, 그 결과를 수치로 검증하고, 마인크래프트 안에서 돌린 것.
-- **하지 않은 것**: 강화학습. 정책은 Unitree가 학습해 공개한 것을 그대로 씁니다. 이 레포에서 학습한 정책은 아직 없습니다 ([#9](https://github.com/whydumb/Physical_AI_RL_IN_MINECRAFT/issues/9)).
-- **측정한 것**: 정책이 밀렸을 때 버티는지가 보행의 어느 순간에 밀렸는지에 따라 달라진다는 것. → [docs/push_recovery.md](../push_recovery.md)
+![In-game comparison of the walking policy on the left and ankle controller on the right.](../images/g1-push.gif)
 
-## 어떻게 동작하나
+| Mode | How it balances |
+| --- | --- |
+| `policy` | Unitree’s pretrained LSTM walking policy steps in place and moves a foot to catch a fall. This is the default. |
+| `stance` | A feedback controller adjusts the ankles in response to pelvis tilt and angular velocity. |
+| `hold` | The motors track a fixed pose without balance feedback. |
+| `off` | The leg motors apply no control torque. |
 
-```
-마인크래프트 틱(20Hz) ─┬─ 로봇 주변 블록 → 충돌 상자 (ODE)
-                       └─ 물리 25스텝 (2ms × 25 = 0.05초)
-                            ├─ 균형 제어기: 50Hz로 목표 관절각 → 500Hz PD 토크
-                            └─ ODE 강체 13개 + 다리 관절 12개 + 발바닥 접촉
-그리기(매 프레임) ─ Unitree G1 메쉬를 몸마다 링크 위치로 옮겨 그림
-```
+## Push recovery
 
-- **물리**: [ode4j](https://github.com/tzaeschke/ode4j)(ODE의 Java 포트). Unitree가 배포한 MuJoCo 모델(`g1_12dof.xml`)을 그대로 읽어 질량·관성·관절 한계·모터 토크 한계·발바닥 접촉점을 맞췄습니다.
-- **균형 제어 4가지** (`/g1 mode`로 바꿈)
+We applied a horizontal force at the pelvis for 0.10 s, then observed the robot for 10 s. For each force and direction, we tried **40 start times** across the 0.8 s gait cycle. These are the largest tested forces that each controller handled at all 40 start times.
 
-| 모드 | 내용 |
-|---|---|
-| `policy` (기본) | Unitree [unitree_rl_gym](https://github.com/unitreerobotics/unitree_rl_gym)이 공개한 G1 사전학습 정책(LSTM)을 Java로 옮긴 것. 제자리걸음을 하며 균형을 잡고, 밀리면 발을 내디뎌 버팁니다. |
-| `stance` | 고전 제어. 기본 자세를 단단히 붙잡고 골반 기울기에 따라 발목 각도를 고칩니다 (발목 전략). 학습 없음. |
-| `hold` | 자세만 붙잡기 (비교용, 균형 제어 없음) |
-| `off` | 힘 빼기 |
+| Controller | Forward | Backward | Sideways |
+| --- | ---: | ---: | ---: |
+| Walking policy | 325 N | 375 N | 200 N |
+| Ankle controller | 50 N | 100 N | 100 N |
 
-## 얼마나 버티나 (0.1초 동안 몸통을 밀었을 때)
+The `hold` and `off` modes fall even without a push.
 
-`./gradlew :core:pushBench`로 재현할 수 있습니다. 평평한 바닥에서 서 있다가 밀고 10초 지켜봅니다.
+At **400 N backward**, the walking policy recovered in **35 of 40** trials. All five falls occurred when the push started between 3.40 and 3.48 s. Moving the start time to 3.38 or 3.50 s changed the outcome.
 
-`policy`는 제자리걸음을 하므로 **어느 순간에 밀리느냐에 따라 결과가 달라집니다.** 그래서 미는 시각을 보행 한 주기(0.8초)에 걸쳐 40개로 바꿔 시험하고, 40번 모두 버틴 경우만 "버팀"으로 적습니다.
+![Walking policy recovery across 40 gait phases at each force, split by direction.](push-sweep.svg)
 
-| 모드 | 앞으로 | 뒤로 | 옆으로 |
-|---|---|---|---|
-| `policy` | 325N까지 버팀 | 375N까지 버팀 | 200N까지 버팀 |
-| `stance` | 50N까지 버팀 | 100N까지 버팀 | 100N까지 버팀 |
-| `hold`, `off` | 밀지 않아도 넘어짐 | | |
+[Push data](../data/push_sweep.csv) · [Detailed test method and results](#measurement-method)
 
-그 위로는 시점에 따라 갈립니다. `policy`가 40개 시점 중 버틴 수:
+## Player collisions
 
-| 방향 | 300N | 350N | 400N | 450N |
-|---|---|---|---|---|
-| 앞 | 40 | 36 | 0 | 0 |
-| 뒤 | 40 | 40 | 35 | 26 |
-| 옆 | 28 | 24 | 16 | 11 |
+The [sprint clip](../images/g1-body-check.gif) uses a scripted player in a Minecraft client. The player moves 0.28 blocks per tick for 12 ticks. The mod uses the player’s moving collision box to push the G1. The capture uses no push command.
 
-![미는 시점과 세기에 따른 결과](../images/push_sweep.svg)
+For the separate physics benchmark, a 0.6 × 0.6 × 1.8 m box approaches the robot from three directions. Its front face starts 0.6 m from the pelvis and moves 0.1 m past the starting position of the pelvis. The box follows its prescribed path even on contact, so the robot cannot slow it down.
 
-예를 들어 뒤로 400N은 3.40 ~ 3.48초에 밀 때만 넘어지고 그 0.02초 앞뒤에서는 버팁니다. 예전 표는 한 시각(3.0초)에만 밀어 본 것이라 뒤로 "400N까지 버팀"이라고 적혀 있었습니다. 방법, 복원 시간, 설명하지 못한 부분은 [docs/push_recovery.md](../push_recovery.md)에 있습니다.
+Each entry counts how often the walking policy recovered out of 40 trials.
 
-MuJoCo(Unitree 원래 시뮬레이터)와의 비교는 한 시각(3.0초)에 밀었을 때 앞·뒤·옆 모두 같은 힘에서 넘어진다는 것까지만 확인했습니다. 시점 스윕으로는 아직 비교하지 않았습니다.
+| Approach | 0.5 m/s | 1.0 m/s | 1.3 m/s | 2.0 m/s | 3.0 m/s | 4.3 m/s | 5.6 m/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Front | 40 | 40 | 40 | 35 | 7 | 0 | 0 |
+| Rear | 40 | 40 | 40 | 0 | 0 | 0 | 0 |
+| Side | 40 | 29 | 19 | 11 | 0 | 0 | 0 |
 
-## 플레이어가 부딪히면
+At walking speed (4.3 m/s) and sprint speed (5.6 m/s), every trial ended in a fall. At crouch speed (1.3 m/s), a side impact still knocked the G1 over in 21 of 40 trials. The ankle controller fell even at the lowest tested speed of 0.5 m/s.
 
-플레이어가 G1에 걸어가 부딪히면 G1이 밀립니다. 물리 코어에서 플레이어 크기 상자로 시험한 결과, `policy`가 40개 시점 중 버틴 수:
+![Walking policy recovery by approach speed and gait phase when the box starts moving.](collision-sweep.svg)
 
-| 다가오는 방향 | 1.3 m/s (웅크리고 걷기) | 2.0 m/s | 4.3 m/s (걷기) | 5.6 m/s (달리기) |
-|---|---|---|---|---|
-| 앞에서 | 40 | 35 | 0 | 0 |
-| 뒤에서 | 40 | 0 | 0 | 0 |
-| 옆에서 | 19 | 11 | 0 | 0 |
+[Collision data](../data/collide_sweep.csv) · The shared CSV column `force_n` stores speed in m/s for this test. The direction labels follow the row order in the table above.
 
-**걷는 속도로 부딪히면 항상 넘어집니다.** 넘어뜨리지 않고 밀려면 웅크리고 걸어야 합니다. 플레이어를 로봇에게 밀리지 않는 물체로 넣었기 때문에 충격이 큽니다. `./gradlew :core:pushBench --args="--collide"`로 재현할 수 있습니다.
+## Restoring motor control
 
-## 실행
+The [recovery clip](../images/g1-recovery.gif) compares two separate in-game runs. Each started with 30 ticks of walking in place. We switched from `policy` to `off` and restored `policy` after 7 ticks (0.35 s) or 9 ticks (0.45 s). The first robot stood up from a deep crouch and stayed upright. The second rose briefly, then fell.
 
-필요한 것: Java 21 이상의 **JDK**. 마인크래프트 26.3에 필요한 JDK 25는 Gradle이 자동으로 받습니다.
+These are two recorded examples. The mod has no dedicated routine for getting up from a fully prone position.
 
-```bash
-./gradlew :core:test            # 물리·정책 테스트 (마인크래프트 없이)
-./gradlew :core:pushBench       # 밀기 표 출력 (시점 40개 스윕, 30분쯤 걸림)
-./gradlew :core:pushBench --args="--single"   # 한 시각에만 밀어 보는 빠른 확인 (1분)
-./gradlew :core:pushBench --args="--collide"  # 플레이어 크기 상자 충돌 표 (15분쯤)
-./gradlew :mod:runClient        # 개발용 마인크래프트 실행
-./gradlew :mod:runSelfTest      # 평지 월드를 만들어 G1을 세우고 밀어 본 뒤 스크린샷을 남기고 끔
-./gradlew :mod:build            # 배포용 jar: mod/build/libs/g1balance-0.2.0.jar
-```
+## Measurement method
 
-마인크래프트 **26.3 + NeoForge 26.3** 용 클라이언트 모드입니다 (싱글플레이에서 씀). 만든 jar를 `mods` 폴더에 넣으면 됩니다. 26.3의 OpenGL·Vulkan 백엔드 둘 다에서 그려지며, 위 사진은 Vulkan으로 찍혔습니다.
+- **Timing.** The benchmark starts the push or the moving box between 3.00 and 3.78 s in 0.02 s increments. Gait phase is the fraction of the 0.8 s cycle elapsed at that instant. In a collision trial, actual contact occurs later.
+- **Fall.** The pelvis drops below 0.45 m relative to the lowest foot reference point, or the torso tilts more than 60° from vertical.
+- **Recovery.** The robot stays upright and its average horizontal speed over each remaining 0.8 s window stays below 0.1 m/s. It can recover several meters away from its starting point.
+- **Scope.** The CSVs contain 1,800 push trials and 1,200 collision trials across both controllers. They use flat ground in the standalone ODE physics core with a friction coefficient of 1.0. The GIFs are separate Minecraft captures. These measurements describe the simulation only.
 
-## 게임 안 명령
+### How the mod works
 
-| 명령 | 하는 일 |
-|---|---|
-| `/g1 spawn [policy\|stance\|hold\|off]` | 바라보는 바닥에 G1을 세움 (최대 8대) |
-| `/g1 push <N> [forward\|back\|left\|right]` | 모든 G1을 바라보는 방향 기준으로 N뉴턴, 0.1초 밂 |
-| **G 키** | 가장 가까운 G1을 바라보는 방향으로 150N 밂 |
-| `/g1 mode <모드>` | 균형 제어 바꾸기 |
-| `/g1 walk <앞 m/s> [<왼쪽 m/s> <회전 rad/s>]` | `policy` 모드에서 걷게 함 |
-| `/g1 stop` | 걷기 멈춤 (제자리 균형) |
-| `/g1 status` | 높이·위치·서 있는지 |
-| `/g1 clear` | 모두 없앰 |
+The mod loads Unitree’s [12-joint G1 model](../../core/src/main/resources/g1/g1_12dof.xml) into [ode4j](https://github.com/tzaeschke/ode4j). Each Minecraft tick updates nearby block and player collision boxes and runs 25 physics steps of 2 ms each. The walking policy sets target joint angles at 50 Hz. Proportional–derivative control produces torques at 500 Hz. The renderer interpolates the poses of the 13 rigid bodies between ticks.
 
-## 폴더
+The project runs [Unitree’s pretrained policy](https://github.com/unitreerobotics/unitree_rl_gym) in Java. Training a new policy is tracked in [issue #9](https://github.com/whydumb/Physical_AI_RL_IN_MINECRAFT/issues/9).
 
-| 경로 | 내용 |
-|---|---|
-| `core/` | 마인크래프트와 무관한 물리·균형 제어 (ODE, MJCF 로더, LSTM 정책, 제어기, 테스트, 밀기 벤치) |
-| `mod/` | NeoForge 모드: 틱마다 물리 진행, 블록을 충돌 상자로, 메쉬 그리기, 명령·키 |
-| `docs/` | 밀기·충돌 스윕 결과([push_recovery.md](../push_recovery.md)), 원자료 CSV, 그림 |
-| `tools/` | 스윕 그림 그리기(`plot_push_sweep.py`), 정책 가중치 뽑기(`extract_torchscript_weights.py`, torch 없이), 묶기(`pack_policy.py`), 메쉬 줄이기(`decimate_stl.py`) |
+Only the legs are actuated. The waist and arms remain fixed to the torso. The simulation runs locally, so other players cannot see the robot. It does not interact with mobs. Slopes and stairs remain untested.
 
-## 한계
+## Commands
 
-- 다리 12관절만 움직입니다. 팔과 허리는 Unitree 12자유도 모델처럼 몸통에 고정돼 있습니다.
-- 시뮬레이션 전용입니다. 실제 G1 로봇에는 연결하지 않습니다.
-- 물리는 플레이어 컴퓨터(클라이언트)에서 돌아서, 멀티플레이에서는 다른 사람에게 보이지 않습니다.
-- 플레이어는 G1을 밀 수 있지만 G1에게 막히지는 않습니다 (통과합니다). 몹과는 부딪히지 않습니다.
-- 플레이어 충돌은 물리 코어 테스트로만 확인했습니다. 게임 안에서 직접 부딪혀 보는 시험은 아직 하지 않았습니다.
-- 강화학습으로 직접 학습한 정책은 없습니다. 사전학습 정책을 가져다 쓴 것입니다.
-- 계단이나 경사에서는 따로 시험하지 않았습니다. 정책은 평지에서 학습된 것입니다.
+| Input | Action |
+| --- | --- |
+| `/g1 spawn [policy\|stance\|hold\|off]` | Spawn a G1 on the targeted surface. Up to eight robots can be active. |
+| <kbd>G</kbd> | Push the nearest G1 within eight blocks in the direction you face. |
+| `/g1 push <N> [forward\|back\|left\|right]` | Push every G1 for 0.1 s relative to your view. The force range is 0–2,000 N. |
+| `/g1 mode <mode>` | Switch all robots to the chosen controller. |
+| `/g1 walk <forward> [<left> <turn>]` | Set forward and lateral speeds in m/s and turn rate in rad/s for the walking policy. |
+| `/g1 stop` | Resume stepping in place. |
+| `/g1 status` | Show each robot’s position, pelvis height and balance state. |
+| `/g1 clear` | Remove all robots. |
 
-## 예전 버전
+## Run the tests
 
-URDF·VMD 모션 기반의 예전 모드(KAIMyEntity, NeoForge 1.21)는 `main` 브랜치 기록에 남아 있습니다.
+From the repository root, use JDK 21 or newer. Gradle provisions JDK 25 for Minecraft. On Windows, use `gradlew.bat` in place of `./gradlew`.
 
-외부 자료와 라이선스는 [THIRD_PARTY_LICENSES.md](../../THIRD_PARTY_LICENSES.md)를 보세요.
+| Command | What it runs |
+| --- | --- |
+| `./gradlew :core:test` | Physics and policy tests without Minecraft |
+| `./gradlew :core:pushBench --args="--single"` | One start time per push condition |
+| `./gradlew :core:pushBench` | Full push sweep across 40 start times |
+| `./gradlew :core:pushBench --args="--collide"` | Full player collision sweep |
+| `./gradlew :mod:runClient` | Development client |
+| `./gradlew :mod:runSelfTest` | Flat-world test with two robots, a 150 N push and [before](../images/standing.png) and [after](../images/after_push.png) screenshots |
+| `./gradlew :mod:build` | Build the mod JAR in `mod/build/libs/` |
+
+The standard self-test captures the two screenshots. The sprint and motor timing clips used a separate recording setup.
+
+[Source code](../../core/src/main/java/com/whydumb/g1/core/) · [Third-party licenses](../../THIRD_PARTY_LICENSES.md) · [Original analysis in Korean](../push_recovery.md)

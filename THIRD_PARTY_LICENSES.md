@@ -1,15 +1,20 @@
-# 외부 자료와 라이선스
+# Third-party materials and licenses
 
-이 저장소의 코드는 MIT 라이선스(LICENSE)입니다. 다음 외부 자료를 가져다 썼습니다.
+The code in this repository is available under the [MIT License](LICENSE).
 
-| 자료 | 출처 | 라이선스 | 이 저장소에서 |
-|---|---|---|---|
-| Unitree G1 12자유도 모델 (`g1_12dof.xml`) | [unitreerobotics/unitree_rl_gym](https://github.com/unitreerobotics/unitree_rl_gym) `resources/robots/g1_description` | BSD 3-Clause | `core/src/main/resources/g1/g1_12dof.xml` (원본 그대로) |
-| Unitree G1 메쉬 (STL) | 같은 곳 `meshes/` | BSD 3-Clause | `mod/src/main/resources/assets/g1balance/g1/meshes/` (`tools/decimate_stl.py`로 삼각형 수를 줄임) |
-| G1 사전학습 보행 정책 (`motion.pt`) | 같은 저장소 `deploy/pre_train/g1/motion.pt` | BSD 3-Clause | 가중치만 뽑아 `core/src/main/resources/g1/policy.bin`으로 저장, Java로 추론 |
-| 정책 관측·PD 이득·기본 자세 값 | 같은 저장소 `deploy/deploy_mujoco/` (`g1.yaml`, `deploy_mujoco.py`) | BSD 3-Clause | `G1Config.java`, `PolicyController.java` |
-| ode4j (ODE 물리 엔진 Java 포트) | [tzaeschke/ode4j](https://github.com/tzaeschke/ode4j), Maven `org.ode4j:core:0.5.4` | LGPL 2.1 이상 또는 BSD 3-Clause (선택) | 수정 없이 의존성으로 사용, 모드 jar 안에 Jar-in-Jar로 포함 |
+## Unitree Robotics
 
-Unitree 자료의 BSD 3-Clause 전문은 `core/src/main/resources/g1/LICENSE-unitree.txt`에 있으며 모드 jar에도 함께 들어갑니다.
+The following files come from [unitreerobotics/unitree_rl_gym](https://github.com/unitreerobotics/unitree_rl_gym) under the BSD 3-Clause license. The [full license text](core/src/main/resources/g1/LICENSE-unitree.txt) is included in the mod JAR.
 
 > Copyright (c) 2016-2023 HangZhou YuShu TECHNOLOGY CO.,LTD. ("Unitree Robotics"). All rights reserved.
+
+| Material | Upstream location | Use in this project |
+| --- | --- | --- |
+| G1 model with 12 degrees of freedom | `resources/robots/g1_description/g1_12dof.xml` | [Original model](core/src/main/resources/g1/g1_12dof.xml), unchanged |
+| G1 meshes | `resources/robots/g1_description/meshes/` | [STL meshes](mod/src/main/resources/assets/g1balance/g1/meshes/) with triangle counts reduced using [decimate_stl.py](tools/decimate_stl.py) |
+| Pretrained locomotion policy | `deploy/pre_train/g1/motion.pt` | Weights extracted to `core/src/main/resources/g1/policy.bin` for Java inference |
+| Policy observations, PD gains and default pose | `g1.yaml` and `deploy_mujoco.py` under `deploy/deploy_mujoco/` | [G1Config.java](core/src/main/java/com/whydumb/g1/core/G1Config.java) and [PolicyController.java](core/src/main/java/com/whydumb/g1/core/PolicyController.java) |
+
+## ode4j
+
+[ode4j](https://github.com/tzaeschke/ode4j), the Java port of the Open Dynamics Engine, is available under LGPL 2.1 or later, or the BSD 3-Clause license. The mod bundles the unmodified Maven dependency `org.ode4j:core:0.5.4` using Jar-in-Jar.

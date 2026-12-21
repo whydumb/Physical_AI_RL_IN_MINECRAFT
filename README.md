@@ -1,36 +1,34 @@
-![살짝 밀어봄 — 스티브의 뒤돌려차기에 날아가는 G1](docs/images/steve-g1.jpg)
+![Just a nudge. Steve delivers a spinning back kick to a Unitree G1.](docs/images/steve-g1.jpg)
 
-<h1 align="center">스티브야, 발은 왜 써</h1>
+# G1 Balance for Minecraft
 
-<p align="center">
-  <b>G1 Balance</b>는 마인크래프트에 Unitree G1을 세우고 직접 밀어보는 모드입니다.<br>
-  뒤돌려차기는 썸네일용입니다. 게임에선 <kbd>G</kbd>만 누르세요.
-</p>
+Spawn a **Unitree G1** on a grass block and try to knock it over. This client-side NeoForge mod runs Unitree’s pretrained walking policy in Java and simulates the robot’s balance at 500 Hz.
 
-## 똑같이 밀었는데 왜 너만 누워?
+## All it takes is a running start
 
-두 대를 **150 N**으로 0.1초 동안 뒤로 밀었습니다. Unitree의 사전학습 정책을 쓰는 왼쪽(`policy`)은 한 발 물러서서 버텼고, 발목으로 버티던 오른쪽(`stance`)은 잔디에 누웠습니다.
+The G1 can step back to catch itself after a push. Here a player runs straight into it at **5.6 blocks per second**. The robot tumbles more than four blocks.
 
-![마인크래프트에서 G1 두 대를 동시에 밀자 왼쪽 policy는 균형을 잡고 오른쪽 stance는 뒤로 넘어진다](docs/images/g1-push.gif)
+![Side view of a player in an orange racing suit sprinting into the G1 and knocking it backwards across the grass.](docs/images/g1-body-check.gif)
 
-## 일어났다! 어?
+## Can it get back up?
 
-이번엔 다리 힘을 뺐다가 보행 제어를 다시 켰습니다. **0.35초** 뒤에 켠 쪽은 벌떡. **0.45초** 뒤에 켠 쪽도 일단은 벌떡.
+In two separate trials, we cut power to the legs and let the G1 buckle. With control back after **0.35 seconds**, it stood up and stayed upright. After **0.45 seconds**, it sprang up and fell again.
 
-![다리 힘을 뺀 뒤 보행 제어를 다시 켠 두 장면. 왼쪽은 주저앉았다가 일어서고 오른쪽은 튀어 올랐다가 다시 넘어진다](docs/images/g1-recovery.gif)
+![Two Minecraft trials side by side. The robot on the left recovers from a crouch. The one on the right loses its balance after getting up.](docs/images/g1-recovery.gif)
 
-<sub>두 GIF 모두 마인크래프트에서 직접 촬영했습니다. 두 번째 GIF는 두 번의 실험을 나란히 놓고 일어나는 구간을 0.5배속으로 보여줍니다.</sub>
+<sub>Both clips show in-game footage at half speed. The cover kick is an illustration.</sub>
 
-## 나도 밀어보기
+## Try it yourself
 
-**Minecraft 26.3 · NeoForge · 싱글플레이**에서 실행합니다. JDK 21 이상을 설치하고 저장소 루트에서 아래 명령을 실행하세요.
+Use **Minecraft 26.3** with **NeoForge** in single-player. To launch the development client, install JDK 21 or newer and run this from the repository root. Gradle downloads JDK 25 for Minecraft.
 
 ```bash
 ./gradlew :mod:runClient
 ```
 
-1. 평평한 바닥을 보고 `/g1 spawn policy`로 한 대를 세웁니다.
-2. 옆에 `/g1 spawn stance`로 한 대 더 세웁니다.
-3. 두 로봇을 향해 `/g1 push 150`을 입력하면 둘 다 밀립니다. 한 대만 밀려면 가까이 가서 <kbd>G</kbd>를 누르세요.
+1. Open a flat world, look at the ground and enter `/g1 spawn policy`.
+2. Press <kbd>G</kbd> to give the nearest robot a **150 N** push. Watch its feet.
+3. Back up a few blocks, then sprint straight into it.
+4. Run `/g1 clear` and try `/g1 spawn stance` to see what happens when the robot relies on its ankles.
 
-<sub>📁 <a href="docs/experiments/README.md">실험 결과</a> · <a href="docs/experiments/README.md#게임-안-명령">전체 명령어</a> · <a href="THIRD_PARTY_LICENSES.md">외부 자료와 라이선스</a></sub>
+<sub><a href="docs/experiments/README.md">Experiment results</a> · <a href="docs/experiments/README.md#commands">All commands</a> · <a href="THIRD_PARTY_LICENSES.md">Credits and licenses</a></sub>
