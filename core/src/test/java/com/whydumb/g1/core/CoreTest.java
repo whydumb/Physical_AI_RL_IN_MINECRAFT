@@ -87,4 +87,69 @@ class CoreTest {
         assertTrue(sim.fallen());
         p.destroy();
     }
+
+    /** 같은 조건을 두 번 돌리면 결과가 숫자까지 같아야 한다. 벤치 결과를 다시 만들 수 있다는 보증. */
+    @Test
+    void pushTrialIsDeterministic() {
+        RobotModel m = G1Sim.loadModel();
+        LstmPolicy policy = G1Sim.loadPolicy();
+        PushBench.Trial a = PushBench.run(m, new PolicyController(policy), "뒤", -300, 0, 3.1, 1.0);
+        PushBench.Trial b = PushBench.run(m, new PolicyController(policy), "뒤", -300, 0, 3.1, 1.0);
+        assertEquals(a, b);
+    }
+
+    /** 미는 시각을 보행 주기의 네 군데로 바꿔도 200N은 버티고 제자리로 돌아온다. */
+    @Test
+    void policyRecoversAcrossGaitPhases() {
+        RobotModel m = G1Sim.loadModel();
+        LstmPolicy policy = G1Sim.loadPolicy();
+        for (int k = 0; k < PushBench.PHASES; k += 10) {
+            double t = PushBench.SETTLE + k * PushBench.TIME_STEP;
+            PushBench.Trial trial = PushBench.run(m, new PolicyController(policy), "뒤", -200, 0, t, 1.0);
+            assertEquals(PushBench.Outcome.STOOD, trial.outcome(), "t=" + t);
+        }
+    }
+
+    /** stance는 두 발로 서 있고, 발 접촉 기록이 그것을 보여 준다. */
+    @Test
+    void stanceHasBothFeetOnGround() {
+        PushBench.Trial t = PushBench.run(G1Sim.loadModel(), new StanceController(), "없음", 0, 0, 3.0, 1.0);
+        assertTrue(t.leftContact() && t.rightContact());
+        assertEquals(PushBench.Outcome.STOOD, t.outcome());
+    }
+
+    /** 플레이어 크기 상자가 천천히 걸어와 부딪히면 policy는 밀려나되 넘어지지 않는다. */
+    @Test
+    void slowMovingBoxPushesPolicyWithoutFall() {
+        RobotModel m = G1Sim.loadModel();
+        PushBench.Trial t = PushBench.runCollision(m, new PolicyController(G1Sim.loadPolicy()), "앞에서", -1, 0, 1.0, 3.0);
+        assertEquals(PushBench.Outcome.STOOD, t.outcome());
+        assertTrue(t.finalDisplacement() > 0.15, "밀린 거리 " + t.finalDisplacement());
+    }
+
+    /** 달리는 속도로 부딪히면 넘어진다. 상자는 로봇에게 밀리지 않는다고 가정하므로 충격이 크다. */
+    @Test
+    void sprintingBoxKnocksPolicyOver() {
+        RobotModel m = G1Sim.loadModel();
+        PushBench.Trial t = PushBench.runCollision(m, new PolicyController(G1Sim.loadPolicy()), "앞에서", -1, 0, 5.6, 3.0);
+        assertEquals(PushBench.Outcome.FELL, t.outcome());
+    }
+
+    /** 닿지 않는 상자는 아무 영향이 없어야 한다. */
+    @Test
+    void distantBoxDoesNothing() {
+        RobotModel m = G1Sim.loadModel();
+        G1Physics a = new G1Physics(m, 0, 0, 0, 0);
+        G1Physics b = new G1Physics(m, 0, 0, 0, 0);
+        a.setGroundPlane(0);
+        b.setGroundPlane(0);
+        b.addMovingBox(3, 0, 0.9, 0.6, 0.6, 1.8, 0, 0, 0);
+        G1Sim sa = new G1Sim(a, new StanceController());
+        G1Sim sb = new G1Sim(b, new StanceController());
+        sa.advance(2.0);
+        sb.advance(2.0);
+        for (int k = 0; k < 3; k++) assertEquals(a.rootPosition()[k], b.rootPosition()[k], 1e-12);
+        a.destroy();
+        b.destroy();
+    }
 }

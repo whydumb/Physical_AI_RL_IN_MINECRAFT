@@ -11,6 +11,7 @@ import com.whydumb.g1.core.RobotModel;
 import com.whydumb.g1.core.StanceController;
 import java.util.List;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -23,6 +24,10 @@ import net.minecraft.world.phys.Vec3;
 public final class G1Robot {
     /** 로봇 주변 몇 블록까지 충돌 상자로 넣을지. */
     private static final int TERRAIN_RADIUS = 2;
+    /** 이 거리(블록) 안의 플레이어만 충돌 상자로 넣는다. */
+    private static final double PLAYER_RADIUS = 4.0;
+    /** 순간이동 같은 큰 움직임은 충돌로 치지 않는다 (m/s). */
+    private static final double PLAYER_MAX_SPEED = 12.0;
 
     public enum Mode {
         POLICY("policy", "Unitree 사전학습 정책 (제자리걸음으로 균형)"),
@@ -104,6 +109,7 @@ public final class G1Robot {
     /** 마인크래프트 한 틱(0.05초)만큼 진행한다. */
     public void tick(Level level) {
         syncTerrain(level);
+        syncPlayers(level);
         prevPos = curPos;
         prevQuat = curQuat;
         sim.advance(0.05);
@@ -165,6 +171,29 @@ public final class G1Robot {
                     for (AABB b : boxes) addBox(b.move(pos));
                 }
             }
+        }
+    }
+
+    /**
+     * 근처 플레이어의 몸을 움직이는 충돌 상자로 넣는다. 로봇은 틱이 끝난 뒤에 진행하므로, 상자를 플레이어의
+     * 직전 틱 위치에 두고 이번 틱에 움직인 속도를 주면 물리 25스텝 동안 지금 위치까지 따라온다 (한 틱 늦게 재현).
+     * 로봇이 플레이어에게 밀릴 뿐, 플레이어는 로봇에게 막히지 않는다.
+     */
+    private void syncPlayers(Level level) {
+        physics.clearMovingBoxes();
+        Vec3 root = rootMinecraft();
+        for (Player player : level.players()) {
+            if (player.isSpectator()) continue;
+            Vec3 now = player.position();
+            if (now.distanceToSqr(root) > PLAYER_RADIUS * PLAYER_RADIUS) continue;
+            Vec3 before = new Vec3(player.xo, player.yo, player.zo);
+            Vec3 vel = now.subtract(before).scale(20);
+            if (vel.length() > PLAYER_MAX_SPEED) continue;
+            AABB b = player.getBoundingBox().move(before.subtract(now));
+            double cx = (b.minX + b.maxX) / 2 - origin.x;
+            double cy = -((b.minZ + b.maxZ) / 2 - origin.z);
+            double cz = (b.minY + b.maxY) / 2 - origin.y;
+            physics.addMovingBox(cx, cy, cz, b.getXsize(), b.getZsize(), b.getYsize(), vel.x, -vel.z, vel.y);
         }
     }
 

@@ -51,8 +51,11 @@ public final class G1Physics {
     private final DBody[] bodies;
     private final DHingeJoint[] joints;
     private final List<DGeom> terrain = new ArrayList<>();
+    private final List<DBody> movingBodies = new ArrayList<>();
+    private final List<DGeom> movingGeoms = new ArrayList<>();
     private DGeom groundPlane;
     private int contactCount;
+    private final boolean[] bodyContact;
 
     /** 링크 원점에서 질량 중심까지 (몸 좌표계). 그리기에 쓴다. */
     private final double[][] comOffset;
@@ -81,6 +84,7 @@ public final class G1Physics {
         bodies = new DBody[n];
         joints = new DHingeJoint[n];
         comOffset = new double[n][];
+        bodyContact = new boolean[n];
         double[][] linkPos = new double[n][];
         double[][] linkRot = new double[n][];
 
@@ -116,6 +120,7 @@ public final class G1Physics {
             double[] com = Mat3.add(linkPos[i], Mat3.apply(linkRot[i], b.inertialPos));
             body.setPosition(com[0], com[1], com[2]);
             body.setRotation(toOde(linkRot[i]));
+            body.setData(i);
             bodies[i] = body;
 
             for (RobotModel.Sphere s : b.contactSpheres) {
@@ -177,6 +182,43 @@ public final class G1Physics {
         terrain.clear();
     }
 
+    /**
+     * 정해진 속도로 움직이는 상자 (플레이어 몸). 로봇을 밀지만 로봇에게 밀리지는 않는다 (kinematic).
+     * 중심·크기(m)와 속도(m/s). 속도를 다시 정하기 전까지 그 속도로 계속 움직인다. 반환값은 상자 번호.
+     */
+    public int addMovingBox(double cx, double cy, double cz, double sx, double sy, double sz,
+            double vx, double vy, double vz) {
+        DBody body = OdeHelper.createBody(world);
+        body.setKinematic();
+        body.setPosition(cx, cy, cz);
+        body.setLinearVel(vx, vy, vz);
+        DGeom box = OdeHelper.createBox(space, sx, sy, sz);
+        box.setBody(body);
+        box.setCategoryBits(TERRAIN_BITS);
+        box.setCollideBits(ROBOT_BITS);
+        movingBodies.add(body);
+        movingGeoms.add(box);
+        return movingBodies.size() - 1;
+    }
+
+    /** 움직이는 상자의 위치와 속도를 다시 정한다. */
+    public void setMovingBox(int index, double cx, double cy, double cz, double vx, double vy, double vz) {
+        DBody body = movingBodies.get(index);
+        body.setPosition(cx, cy, cz);
+        body.setLinearVel(vx, vy, vz);
+    }
+
+    public int movingBoxCount() {
+        return movingBodies.size();
+    }
+
+    public void clearMovingBoxes() {
+        for (DGeom g : movingGeoms) g.destroy();
+        for (DBody b : movingBodies) b.destroy();
+        movingGeoms.clear();
+        movingBodies.clear();
+    }
+
     // ---------------------------------------------------------------- 시뮬레이션
 
     /** 관절 토크(관절 순서, Nm)를 걸고 DT만큼 진행한다. 토크는 관절 한계로 자른다. */
@@ -190,6 +232,7 @@ public final class G1Physics {
             joints[bi].addTorque(tau);
         }
         contactCount = 0;
+        java.util.Arrays.fill(bodyContact, false);
         space.collide(null, this::nearCallback);
         world.step(DT);
         contactGroup.empty();
@@ -198,7 +241,7 @@ public final class G1Physics {
     private void nearCallback(Object data, DGeom o1, DGeom o2) {
         DBody b1 = o1.getBody();
         DBody b2 = o2.getBody();
-        if (b1 != null && b2 != null) return; // 로봇끼리는 부딪히지 않는다
+        // 로봇 geom은 지형·움직이는 상자와만 부딪힌다 (category/collide 비트). 로봇끼리는 여기 오지 않는다.
         DContactBuffer contacts = new DContactBuffer(MAX_CONTACTS);
         int n = OdeHelper.collide(o1, o2, MAX_CONTACTS, contacts.getGeomBuffer());
         for (int i = 0; i < n; i++) {
@@ -210,6 +253,9 @@ public final class G1Physics {
             DJoint cj = OdeHelper.createContactJoint(world, contactGroup, c);
             cj.attach(b1, b2);
             contactCount++;
+            // 발 접촉 상태는 고정 지형(몸이 없는 geom)에 닿은 것만 센다.
+            if (b1 == null && b2.getData() instanceof Integer idx) bodyContact[idx] = true;
+            if (b2 == null && b1.getData() instanceof Integer idx) bodyContact[idx] = true;
         }
     }
 
@@ -221,6 +267,11 @@ public final class G1Physics {
 
     public int contactCount() {
         return contactCount;
+    }
+
+    /** 몸 i가 마지막 스텝에서 지형에 닿았는지. 발 접촉 상태를 볼 때 쓴다. */
+    public boolean bodyInContact(int i) {
+        return bodyContact[i];
     }
 
     public double jointAngle(int k) {
@@ -284,6 +335,7 @@ public final class G1Physics {
 
     public void destroy() {
         clearStaticBoxes();
+        clearMovingBoxes();
         if (groundPlane != null) groundPlane.destroy();
         contactGroup.destroy();
         space.destroy();
