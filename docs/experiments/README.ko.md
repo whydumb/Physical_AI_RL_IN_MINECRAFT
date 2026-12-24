@@ -83,7 +83,7 @@ MuJoCo(Unitree 원래 시뮬레이터)와의 비교는 한 시각(3.0초)에 밀
 ./gradlew :core:pushBench --args="--collide"  # 플레이어 크기 상자 충돌 표 (15분쯤)
 ./gradlew :mod:runClient        # 개발용 마인크래프트 실행
 ./gradlew :mod:runSelfTest      # 평지 월드를 만들어 G1을 세우고 밀어 본 뒤 스크린샷을 남기고 끔
-./gradlew :mod:build            # 배포용 jar: mod/build/libs/g1balance-0.2.0.jar
+./gradlew :mod:build            # 배포용 jar: mod/build/libs/g1balance-0.3.0.jar
 ```
 
 마인크래프트 **26.3 + NeoForge 26.3** 용 클라이언트 모드입니다 (싱글플레이에서 씀). 만든 jar를 `mods` 폴더에 넣으면 됩니다. 26.3의 OpenGL·Vulkan 백엔드 둘 다에서 그려지며, 위 사진은 Vulkan으로 찍혔습니다.
